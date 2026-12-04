@@ -59,9 +59,20 @@ class PeriodicWave {
    */
   getWaveTable() {
     if (!this._waveTable) {
-      this._waveTable = this.dspBuildWaveTable();
+      this._waveTable = this.dspBuildLegacyWaveTable();
     }
     return this._waveTable;
+  }
+
+  /**
+   * @param {number} computedFrequency
+   * @return {Float32Array}
+   */
+  getBandWaveTable(computedFrequency) {
+    const nyquist = this.context.sampleRate / 2;
+    const numberOfPartials = Math.max(1, Math.floor(nyquist / computedFrequency));
+
+    return this.dspGetBandWaveTable(numberOfPartials);
   }
 
   generateBasicWaveform(type) {
@@ -79,7 +90,7 @@ class PeriodicWave {
         return n === 0 ? 0 : Math.pow(-1, n + 1) * (2 / (n * Math.PI));
       }));
       this._name = SAWTOOTH;
-      this.dspBuildWaveTable();
+      this.dspBuildLegacyWaveTable();
       break;
     case TRIANGLE:
       this._real = new Float32Array(length);
@@ -87,7 +98,7 @@ class PeriodicWave {
         return n === 0 ? 0 : (8 * Math.sin(n * Math.PI / 2)) / Math.pow(n * Math.PI,  2);
       }));
       this._name = TRIANGLE;
-      this.dspBuildWaveTable();
+      this.dspBuildLegacyWaveTable();
       break;
     case SQUARE:
       this._real = new Float32Array(length);
@@ -95,13 +106,13 @@ class PeriodicWave {
         return n === 0 ? 0 : (2 / (n * Math.PI)) * (1 - Math.pow(-1, n));
       }));
       this._name = SQUARE;
-      this.dspBuildWaveTable();
+      this.dspBuildLegacyWaveTable();
       break;
     default:
       this._real = new Float32Array([ 0 ]);
       this._imag = new Float32Array([ 0 ]);
       this._name = CUSTOM;
-      this.dspBuildWaveTable();
+      this.dspBuildLegacyWaveTable();
       break;
     }
   }

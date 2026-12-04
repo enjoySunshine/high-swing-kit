@@ -1,6 +1,6 @@
 "use strict";
 
-const { SINE } = require("../../constants/OscillatorType");
+const { SINE, CUSTOM } = require("../../constants/OscillatorType");
 
 const OscillatorNodeDSP = {
   dspInit() {
@@ -85,40 +85,87 @@ const OscillatorNodeDSP = {
     const frequency = this._frequency;
     const detune = this._detune;
     const algorithm = frequency.hasSampleAccurateValues() * 2 + detune.hasSampleAccurateValues();
-    const waveTable = this._waveTable;
-    const waveTableLength = waveTable.length - 1;
     const frequencyToPhaseIncr = 1 / sampleRate;
 
     let phase = this._phase;
 
-    if (algorithm === 0) {
-      const frequencyValue = frequency.getValue();
-      const detuneValue = detune.getValue();
-      const computedFrequency = frequencyValue * Math.pow(2, detuneValue / 1200);
-      const phaseIncr = frequencyToPhaseIncr * computedFrequency;
+    if (this._type !== CUSTOM) {
+      const waveTable = this._waveTable;
+      const waveTableLength = waveTable.length - 1;
 
-      while (writeIndex < blockSize) {
-        const idx = (phase * waveTableLength) % waveTableLength;
-        const v0 = waveTable[(idx|0)];
-        const v1 = waveTable[(idx|0) + 1];
+      if (algorithm === 0) {
+        const frequencyValue = frequency.getValue();
+        const detuneValue = detune.getValue();
+        const computedFrequency = frequencyValue * Math.pow(2, detuneValue / 1200);
+        const phaseIncr = frequencyToPhaseIncr * computedFrequency;
 
-        output[writeIndex++] = v0 + (idx % 1) * (v1 - v0);
-        phase += phaseIncr;
+        while (writeIndex < blockSize) {
+          const idx = (phase * waveTableLength) % waveTableLength;
+          const v0 = waveTable[(idx|0)];
+          const v1 = waveTable[(idx|0) + 1];
+
+          output[writeIndex++] = v0 + (idx % 1) * (v1 - v0);
+          phase += phaseIncr;
+        }
+      } else {
+        const frequencyValues = frequency.getSampleAccurateValues();
+        const detuneValues = detune.getSampleAccurateValues();
+
+        while (writeIndex < blockSize) {
+          const frequencyValue = frequencyValues[writeIndex];
+          const detuneValue = detuneValues[writeIndex];
+          const computedFrequency = frequencyValue * Math.pow(2, detuneValue / 1200);
+          const idx = (phase * waveTableLength) % waveTableLength;
+          const v0 = waveTable[(idx|0)];
+          const v1 = waveTable[(idx|0) + 1];
+
+          output[writeIndex++] = v0 + (idx % 1) * (v1 - v0);
+          phase += frequencyToPhaseIncr * computedFrequency;
+        }
       }
     } else {
-      const frequencyValues = frequency.getSampleAccurateValues();
-      const detuneValues = detune.getSampleAccurateValues();
+      const periodicWave = this._periodicWave;
 
-      while (writeIndex < blockSize) {
-        const frequencyValue = frequencyValues[writeIndex];
-        const detuneValue = detuneValues[writeIndex];
+      if (algorithm === 0) {
+        const frequencyValue = frequency.getValue();
+        const detuneValue = detune.getValue();
         const computedFrequency = frequencyValue * Math.pow(2, detuneValue / 1200);
-        const idx = (phase * waveTableLength) % waveTableLength;
-        const v0 = waveTable[(idx|0)];
-        const v1 = waveTable[(idx|0) + 1];
+        const phaseIncr = frequencyToPhaseIncr * computedFrequency;
+        const waveTable = periodicWave.getBandWaveTable(computedFrequency);
+        const waveTableLength = waveTable.length - 1;
 
-        output[writeIndex++] = v0 + (idx % 1) * (v1 - v0);
-        phase += frequencyToPhaseIncr * computedFrequency;
+        while (writeIndex < blockSize) {
+          const idx = (phase * waveTableLength) % waveTableLength;
+          const v0 = waveTable[(idx|0)];
+          const v1 = waveTable[(idx|0) + 1];
+
+          output[writeIndex++] = v0 + (idx % 1) * (v1 - v0);
+          phase += phaseIncr;
+        }
+      } else {
+        const frequencyValues = frequency.getSampleAccurateValues();
+        const detuneValues = detune.getSampleAccurateValues();
+        let waveTable = null;
+        let waveTableLength = 0;
+
+        while (writeIndex < blockSize) {
+          const frequencyValue = frequencyValues[writeIndex];
+          const detuneValue = detuneValues[writeIndex];
+          const computedFrequency = frequencyValue * Math.pow(2, detuneValue / 1200);
+          const nextWaveTable = periodicWave.getBandWaveTable(computedFrequency);
+
+          if (nextWaveTable !== waveTable) {
+            waveTable = nextWaveTable;
+            waveTableLength = waveTable.length - 1;
+          }
+
+          const idx = (phase * waveTableLength) % waveTableLength;
+          const v0 = waveTable[(idx|0)];
+          const v1 = waveTable[(idx|0) + 1];
+
+          output[writeIndex++] = v0 + (idx % 1) * (v1 - v0);
+          phase += frequencyToPhaseIncr * computedFrequency;
+        }
       }
     }
 
